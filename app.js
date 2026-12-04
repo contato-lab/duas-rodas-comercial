@@ -739,6 +739,43 @@ function cartaoFila(f) {
     '<div class="row small">' + (f.linkMaterial ? linkExterno(f.linkMaterial, "Material") : "") + (f.linkDestino ? linkExterno(f.linkDestino, "Link parametrizado") : "") + (f.anexos && f.anexos.length ? (f.anexos.length === 1 ? '<a href="' + attr(f.anexos[0].url) + '" target="_blank" rel="noopener" class="row" style="gap:4px">' + icone("paperclip") + esc(f.anexos[0].nome) + "</a>" : '<span class="row" style="gap:4px">' + icone("paperclip") + f.anexos.length + " arquivos</span>") : "") + "</div>" +
     '<div class="row" style="gap:6px">' + (c.completo ? botao("Dar data", "p prim", 'data-acao="alocar-fila" data-id="' + attr(f.id) + '"', "calendar") : botao("Pedir o que falta", "p", 'data-acao="fila-pedir" data-id="' + attr(f.id) + '"', "bell") + '<button type="button" class="btn p fantasma" data-acao="alocar-fila" data-id="' + attr(f.id) + '">dar data mesmo assim</button>') + "</div></div>";
 }
+function textoPedirPedido(pecas) {
+  var falta = pecas.filter(function (x) { return x.status === "aguardando" && !completude(x).completo; }); var p0 = pecas[0];
+  return "Oi! Sobre o material \"" + (p0.descricao || "") + "\" da " + nomeMarca(p0.marcaId) + ", ainda falta: " + falta.map(function (x) { return PRODUTOS[x.produto].curto.toLowerCase() + " (" + completude(x).faltam.map(function (it) { return it[1].toLowerCase(); }).join(", ") + ")"; }).join("; ") + ". Pode mandar? Assim que chegar a gente coloca na programação.";
+}
+function cartaoPedido(pid) {
+  var hoje = hojeISO(); var pecas = pecasDoPedido(pid); var abertas = pecas.filter(function (x) { return x.status === "aguardando"; }); var p0 = abertas[0] || pecas[0];
+  var dias = Math.max.apply(null, abertas.map(function (x) { return diasEntre(x.criadoEm, hoje) || 0; }).concat([0]));
+  var corDias = dias >= 5 ? "var(--erro)" : dias >= 2 ? "var(--alerta)" : "var(--muted)";
+  var comData = pecas.length - abertas.length; var incompletas = abertas.filter(function (x) { return !completude(x).completo; }).length;
+  var link = (pecas.filter(function (x) { return x.linkMaterial; })[0] || {}).linkMaterial; var anexos = []; pecas.forEach(function (x) { (x.anexos || []).forEach(function (a) { anexos.push(a); }); });
+  S.pedidoFechado = S.pedidoFechado || {}; var fechado = S.pedidoFechado[pid] != null ? S.pedidoFechado[pid] : pecas.length > 4;
+  var linhas = pecas.map(function (x) {
+    var c = completude(x); var estado, acao;
+    if (x.status === "aguardando") {
+      estado = c.completo ? '<span style="color:var(--ok)">completo</span>' : '<span style="color:var(--erro)">falta ' + esc(c.faltam.map(function (it) { return it[1].toLowerCase(); }).join(", ")) + "</span>";
+      acao = c.completo ? botao("Dar data", "p prim", 'data-acao="alocar-fila" data-id="' + attr(x.id) + '"', "calendar") : '<button type="button" class="btn p fantasma" data-acao="alocar-fila" data-id="' + attr(x.id) + '">dar data mesmo assim</button>';
+    } else {
+      estado = '<span class="muted">' + (x.status === "publicado" ? "já saiu" : "programado") + "</span>";
+      acao = x.status === "publicado" ? selo("publicado " + fmtDataCurta(x.dataAlocada), "ok") : selo("sai " + fmtDataCurta(x.dataAlocada), "info");
+    }
+    return '<div class="ped-linha' + (x.status !== "aguardando" ? " feita" : "") + '"' + (x.status === "aguardando" ? ' draggable="true" data-fila-id="' + attr(x.id) + '"' : "") + ' data-acao="editar-fila" data-id="' + attr(x.id) + '" title="Clique para abrir esta peça">' + tagProduto(x.produto) + '<span class="small">' + (x.descricao && x.descricao !== p0.descricao ? "<strong>" + esc(x.descricao) + "</strong> · " : "") + estado + (x.dataPedida && x.status === "aguardando" ? ' <span class="muted">· cliente pediu ' + fmtDataCurta(x.dataPedida) + "</span>" : "") + "</span><span>" + acao + "</span></div>";
+  }).join("");
+  return '<div class="fila-card ped-card' + (dias >= 5 ? " urgente" : dias >= 2 ? " atencao" : "") + '">' +
+    '<div class="row between" style="flex-wrap:nowrap;cursor:pointer" data-acao="pedido-abrir" data-id="' + attr(pid) + '" title="' + (fechado ? "Mostrar as peças" : "Esconder as peças") + '"><strong>' + esc(nomeMarca(p0.marcaId)) + ' <span class="muted" style="font-weight:400">· ' + esc(p0.descricao || "Pedido") + '</span></strong><span class="small nowrap" style="color:' + corDias + '">' + (dias ? dias + " dia" + (dias > 1 ? "s" : "") : "hoje") + " " + icone(fechado ? "chevron-right" : "chevron-left", "ic ped-seta" + (fechado ? "" : " aberta")) + "</span></div>" +
+    '<div class="small muted">Pedido com ' + pecas.length + " peças · " + (comData ? comData + " com data · " : "") + abertas.length + " sem data" + (incompletas ? ' · <span style="color:var(--erro)">' + incompletas + (incompletas > 1 ? " incompletas" : " incompleta") + "</span>" : "") + (p0.por ? " · " + esc(p0.por) : "") + (p0.origem ? " · " + esc(ORIGENS[p0.origem] || p0.origem) : "") + "</div>" +
+    (link || anexos.length ? '<div class="row small">' + (link ? linkExterno(link, "Material do pedido") : "") + (anexos.length ? (anexos.length === 1 ? '<a href="' + attr(anexos[0].url) + '" target="_blank" rel="noopener" class="row" style="gap:4px">' + icone("paperclip") + esc(anexos[0].nome) + "</a>" : '<span class="row" style="gap:4px">' + icone("paperclip") + anexos.length + " arquivos</span>") : "") + "</div>" : "") +
+    (fechado ? "" : '<div class="ped-linhas">' + linhas + "</div>" +
+    '<div class="row" style="gap:6px">' + botao("Peça", "p", 'data-acao="pedido-add" data-id="' + attr(pid) + '"', "plus") + (incompletas ? botao("Pedir o que falta", "p", 'data-acao="pedido-pedir" data-id="' + attr(pid) + '"', "bell") : "") + "</div>") + "</div>";
+}
+// lista da coluna "Chegou, sem data": peças do mesmo pedido viram um card só, na posição da primeira
+function cartoesDaFila(aguardando) {
+  var feitos = {};
+  return aguardando.map(function (f) {
+    if (!f.pedidoId || pecasDoPedido(f.pedidoId).length < 2) return cartaoFila(f);
+    if (feitos[f.pedidoId]) return ""; feitos[f.pedidoId] = true; return cartaoPedido(f.pedidoId);
+  }).join("");
+}
 function telaFila() {
   var hoje = hojeISO(); var aguardando = S.d.fila.filter(function (f) { return f.status === "aguardando"; });
   var peso = { urgente: 0, data_pedida: 1, normal: 2 }; aguardando.sort(function (a, b) { return (peso[a.urgencia] - peso[b.urgencia]) || String(a.dataPedida || "9").localeCompare(String(b.dataPedida || "9")) || String(a.criadoEm).localeCompare(String(b.criadoEm)); });
@@ -756,7 +793,7 @@ function telaFila() {
       ped.map(function (f) { return '<div class="evento pedido" data-acao="alocar-fila" data-id="' + attr(f.id) + '">' + esc(nomeMarca(f.marcaId)) + " pediu esta data · " + esc(f.descricao || "") + "</div>"; }).join("") +
       (!lista.length && !ped.length && iso >= hoje ? '<div class="livre">livre · solte aqui</div>' : "") + "</div></div>";
   }
-  var esq = '<div class="card fila-col"><div class="cab"><h2>Chegou, sem data</h2>' + selo(aguardando.length + "", aguardando.length ? "alerta" : "ok") + '</div><div class="corpo col" style="gap:8px">' + (aguardando.length ? aguardando.map(cartaoFila).join("") : '<div class="vazio">Nada esperando data. ' + botao("Entrou material", "p", 'data-acao="novo-fila"', "plus") + "</div>") + "</div></div>";
+  var esq = '<div class="card fila-col"><div class="cab"><h2>Chegou, sem data</h2>' + selo(aguardando.length + "", aguardando.length ? "alerta" : "ok") + '</div><div class="corpo col" style="gap:8px">' + (aguardando.length ? cartoesDaFila(aguardando) : '<div class="vazio">Nada esperando data. ' + botao("Entrou material", "p", 'data-acao="novo-fila"', "plus") + "</div>") + "</div></div>";
   var dir = '<div class="card fila-col"><div class="cab"><h2>Programado · ' + fmtDataCurta(seg) + " a " + fmtDataCurta(dom) + '</h2><span class="row">' + botao("", "p icone", 'data-acao="fila-semana" data-v="' + ((S.filaSemana || 0) - 1) + '" aria-label="Semana anterior"', "chevron-left") + botao("Hoje", "p", 'data-acao="fila-semana" data-v="0"') + botao("", "p icone", 'data-acao="fila-semana" data-v="' + ((S.filaSemana || 0) + 1) + '" aria-label="Próxima semana"', "chevron-right") + '</span></div><div class="corpo col" style="gap:4px">' + dias + '<div class="small muted mt2">Arraste um material da esquerda para um dia. Tracejado vermelho é dia que o cliente pediu e ainda não tem programação.</div></div></div>';
   return cab + '<div class="grid fila-grade">' + esq + dir + "</div>";
 }
@@ -769,7 +806,7 @@ function filaTabela() {
     (lista.length ? lista.map(function (f) {
       var dias = diasEntre(f.criadoEm, hoje) || 0; var c = completude(f); var ate = f.dataPedida ? diasEntre(hoje, f.dataPedida) : null;
       var st = f.status === "publicado" ? selo("Publicado", "ok") : f.status === "alocado" ? selo("Programado " + fmtDataCurta(f.dataAlocada), "info") : c.completo ? selo("Completo", "ok") : selo("Falta " + c.faltam.map(function (it) { return it[1].toLowerCase().split(" ")[0]; }).join(", "), "alerta");
-      return '<tr class="clicavel' + (f.status === "aguardando" && dias >= 5 ? " linha-erro" : "") + '" data-acao="editar-fila" data-id="' + attr(f.id) + '"><td><strong>' + esc(nomeMarca(f.marcaId)) + '</strong> · ' + esc(f.descricao || "") + '<div class="small muted">' + esc(PRODUTOS[f.produto].nome) + '</div></td><td class="nowrap"' + (f.status === "aguardando" && dias >= 5 ? ' style="color:var(--erro);font-weight:600"' : "") + ">" + (f.status === "aguardando" ? (dias ? dias + " dia" + (dias > 1 ? "s" : "") : "hoje") : "—") + '</td><td class="nowrap small">' + (f.dataPedida ? fmtData(f.dataPedida) + (ate != null && f.status === "aguardando" ? '<div style="color:var(--' + (ate <= 3 ? "erro" : "muted") + ')">' + (ate < 0 ? "passou há " + (-ate) + " d" : ate === 0 ? "é hoje" : "em " + ate + " d") + "</div>" : "") : '<span class="muted">—</span>') + '</td><td class="small">' + esc(ORIGENS[f.origem] || f.origem || "") + '</td><td class="small">' + esc(f.por || "") + "</td><td>" + st + '</td><td class="nowrap">' + (f.status === "aguardando" ? botao("Dar data", "p", 'data-acao="alocar-fila" data-id="' + attr(f.id) + '"', "calendar") : f.status === "alocado" && f.entregaId ? botao("Publicou", "p", 'data-acao="editar-entrega" data-id="' + attr(f.entregaId) + '"', "check") : "") + "</td></tr>";
+      return '<tr class="clicavel' + (f.status === "aguardando" && dias >= 5 ? " linha-erro" : "") + '" data-acao="editar-fila" data-id="' + attr(f.id) + '"><td><strong>' + esc(nomeMarca(f.marcaId)) + '</strong> · ' + esc(f.descricao || "") + '<div class="small muted">' + esc(PRODUTOS[f.produto].nome) + (f.pedidoId && pecasDoPedido(f.pedidoId).length > 1 ? " · pedido com " + pecasDoPedido(f.pedidoId).length + " peças" : "") + '</div></td><td class="nowrap"' + (f.status === "aguardando" && dias >= 5 ? ' style="color:var(--erro);font-weight:600"' : "") + ">" + (f.status === "aguardando" ? (dias ? dias + " dia" + (dias > 1 ? "s" : "") : "hoje") : "—") + '</td><td class="nowrap small">' + (f.dataPedida ? fmtData(f.dataPedida) + (ate != null && f.status === "aguardando" ? '<div style="color:var(--' + (ate <= 3 ? "erro" : "muted") + ')">' + (ate < 0 ? "passou há " + (-ate) + " d" : ate === 0 ? "é hoje" : "em " + ate + " d") + "</div>" : "") : '<span class="muted">—</span>') + '</td><td class="small">' + esc(ORIGENS[f.origem] || f.origem || "") + '</td><td class="small">' + esc(f.por || "") + "</td><td>" + st + '</td><td class="nowrap">' + (f.status === "aguardando" ? botao("Dar data", "p", 'data-acao="alocar-fila" data-id="' + attr(f.id) + '"', "calendar") : f.status === "alocado" && f.entregaId ? botao("Publicou", "p", 'data-acao="editar-entrega" data-id="' + attr(f.entregaId) + '"', "check") : "") + "</td></tr>";
     }).join("") : '<tr><td colspan="7"><div class="vazio" style="margin:16px">Nada nesse filtro.</div></td></tr>') + "</tbody></table></div></div>";
 }
 
@@ -1322,17 +1359,44 @@ function formEntrega(d) {
     campo("Observações", textarea("obs", e.obs)) +
     "</div>" + peForm("Salvar entrega", e.id ? 'data-acao="apagar-entrega" data-id="' + attr(e.id) + '"' : "") + "</form>";
 }
+/* Pedido: várias peças (post, e-mail, banner...) que chegaram juntas do cliente. Cada peça é um item da fila,
+   com data e checklist próprios; o que as une é o campo pedidoId. Na tela elas aparecem num card só. */
+function pecasDoPedido(pid) { return pid ? S.d.fila.filter(function (x) { return x.pedidoId === pid; }).sort(function (a, b) { return ORDEM_PRODUTOS.indexOf(a.produto) - ORDEM_PRODUTOS.indexOf(b.produto) || String(a.criadoEm).localeCompare(String(b.criadoEm)); }) : []; }
+function lerPecasDoForm(form) {
+  var pecas = [], chk = {};
+  Array.prototype.forEach.call(form.querySelectorAll('input[name^="peca_"]'), function (c) { if (c.checked) pecas.push(c.name.slice(5)); });
+  Array.prototype.forEach.call(form.querySelectorAll('input[name^="pchk_"]'), function (c) { var m = /^pchk_([a-z]+)_(.+)$/.exec(c.name); if (m && c.checked) { (chk[m[1]] = chk[m[1]] || {})[m[2]] = true; } });
+  return { pecas: pecas, chk: chk };
+}
+function camposPecas(d, f) {
+  var pecas = f._pecas || [f.produto || d.produto || "post"]; var chk = f._chk || {};
+  return '<div class="campo"><label>Peças que chegaram neste pedido</label><div class="checklist">' + ORDEM_PRODUTOS.map(function (p) { return '<label class="check"><input type="checkbox" name="peca_' + p + '" data-filtro="filaPecas"' + (pecas.indexOf(p) >= 0 ? " checked" : "") + "> " + esc(PRODUTOS[p].nome) + "</label>"; }).join("") + '</div><span class="ajuda">' + (d.pedidoId ? "A peça entra no pedido que já existe, com data própria." : "Marque todas as peças do mesmo material. Elas ficam num card só, e cada uma recebe a sua data.") + "</span></div>" +
+    pecas.filter(function (p) { return (CHECKLIST[p] || []).length; }).map(function (p) { return '<div class="campo"><label>' + esc(PRODUTOS[p].curto) + ': o que já veio</label><div class="checklist">' + CHECKLIST[p].map(function (it) { return '<label class="check"><input type="checkbox" name="pchk_' + p + "_" + it[0] + '"' + (chk[p] && chk[p][it[0]] ? " checked" : "") + "> " + esc(it[1]) + "</label>"; }).join("") + "</div></div>"; }).join("");
+}
+function campoPedido(f) {
+  var pecas = pecasDoPedido(f.pedidoId).filter(function (x) { return x.id !== f.id; });
+  var outros = S.d.fila.filter(function (x) { return x.id !== f.id && x.marcaId === f.marcaId && x.status !== "publicado" && (!f.pedidoId || x.pedidoId !== f.pedidoId); });
+  var vistos = {}; outros = outros.filter(function (x) { var k = x.pedidoId || x.id; if (vistos[k]) return false; vistos[k] = true; return true; });
+  if (!pecas.length && !outros.length) return "";
+  var ops = [["", "Sozinho, fora de pedido"]];
+  if (pecas.length) ops.push(["__manter", "No pedido com: " + pecas.map(function (x) { return PRODUTOS[x.produto].curto; }).join(", ")]);
+  outros.forEach(function (x) { var grupo = pecasDoPedido(x.pedidoId); ops.push(["item:" + x.id, "Juntar com: " + (grupo.length > 1 ? grupo.map(function (y) { return PRODUTOS[y.produto].curto; }).join(", ") : PRODUTOS[x.produto].curto) + " · " + (x.descricao || "")]); });
+  return campo("Pedido", select("pedidoSel", ops, pecas.length ? "__manter" : ""), "Peças do mesmo pedido aparecem num card só na fila, cada uma com a sua data.");
+}
 function formFila(d) {
-  var f = d.item || { marcaId: d.marcaId || "", produto: d.produto || "post", descricao: "", linkMaterial: "", linkDestino: "", dataPedida: "", urgencia: "normal", por: "", obs: "", status: "aguardando", origem: "whatsapp", checklist: {} };
+  var base = d.base || {};
+  var f = d.item || { marcaId: d.marcaId || "", produto: d.produto || "post", descricao: base.descricao || "", linkMaterial: base.linkMaterial || "", linkDestino: base.linkDestino || "", dataPedida: base.dataPedida || "", urgencia: base.urgencia || "normal", por: base.por || "", obs: "", status: "aguardando", origem: base.origem || "whatsapp", checklist: {} };
   var itens = CHECKLIST[f.produto] || [];
   return '<form class="dialogo" data-form="fila">' + cabDialogo(f.id ? "Editar item da fila" : "Entrou material", f.id ? "" : "Cole o link e descreva o que chegou. A plataforma tenta reconhecer a marca pelo texto.") + '<div class="corpo">' +
     (f.id ? "" : '<div class="drop" style="padding:12px">' + icone("link", "ic") + ' Cole o link do Drive ou do WeTransfer no campo abaixo. Arquivo direto do Drive entra sozinho na próxima etapa (robô da pasta Comercial).</div>') +
     campo("O que é", input("descricao", f.descricao, "text", 'required placeholder="Ex.: Honda, carrossel PCX 160, 5 cards + legenda" data-filtro="filaDescricao"'), "Escreva o nome da marca junto que ela é reconhecida") +
-    '<div class="grid g2">' + campo("Marca", select("marcaId", opcoesMarcas("Escolha"), f.marcaId, "required")) + campo("Produto", select("produto", ORDEM_PRODUTOS.map(function (p) { return [p, PRODUTOS[p].nome]; }), f.produto, 'data-filtro="filaProduto"')) + "</div>" +
+    (f.id ? '<div class="grid g2">' + campo("Marca", select("marcaId", opcoesMarcas("Escolha"), f.marcaId, "required")) + campo("Produto", select("produto", ORDEM_PRODUTOS.map(function (p) { return [p, PRODUTOS[p].nome]; }), f.produto, 'data-filtro="filaProduto"')) + "</div>" : campo("Marca", select("marcaId", opcoesMarcas("Escolha"), f.marcaId, "required"))) +
     '<div class="grid g2">' + campo("Link do material (Drive, WeTransfer)", input("linkMaterial", f.linkMaterial, "url")) + campo("Link parametrizado (destino)", input("linkDestino", f.linkDestino, "url")) + "</div>" +
     campoAnexos(d, f) +
-    (itens.length ? '<div class="campo"><label>O que já veio</label><div class="checklist">' + itens.map(function (it) { return '<label class="check"><input type="checkbox" name="chk_' + it[0] + '"' + (f.checklist && f.checklist[it[0]] ? " checked" : "") + "> " + esc(it[1]) + "</label>"; }).join("") + '</div><span class="ajuda">Só o que estiver completo pode receber data sem aviso. O que faltar vira o texto de "Pedir o que falta".</span></div>' : "") +
+    (f.id ? "" : camposPecas(d, f)) +
+    (f.id && itens.length ? '<div class="campo"><label>O que já veio</label><div class="checklist">' + itens.map(function (it) { return '<label class="check"><input type="checkbox" name="chk_' + it[0] + '"' + (f.checklist && f.checklist[it[0]] ? " checked" : "") + "> " + esc(it[1]) + "</label>"; }).join("") + '</div><span class="ajuda">Só o que estiver completo pode receber data sem aviso. O que faltar vira o texto de "Pedir o que falta".</span></div>' : "") +
     '<div class="grid g4">' + campo("Cliente pediu data?", input("dataPedida", f.dataPedida, "date")) + campo("Urgência", select("urgencia", Object.keys(URGENCIAS).map(function (k) { return [k, URGENCIAS[k]]; }), f.urgencia)) + campo("Como chegou", select("origem", Object.keys(ORIGENS).map(function (k) { return [k, ORIGENS[k]]; }), f.origem || "whatsapp")) + campo("Quem registrou", input("por", f.por, "text", 'placeholder="Mariana"')) + "</div>" +
+    (f.id ? campoPedido(f) : "") +
     campo("Observações", textarea("obs", f.obs)) + "</div>" + peForm(f.id ? "Salvar" : "Colocar na fila", f.id ? 'data-acao="apagar-fila" data-id="' + attr(f.id) + '"' : "") + "</form>";
 }
 /* anexos da fila: arquivos guardados no Firebase Storage, em fila/<id do item>/ */
@@ -1373,7 +1437,7 @@ function enviarAnexosFila(files) {
   var d = S.dialogo; if (!d || d.tipo !== "fila" || !files || !files.length) return;
   var form = document.querySelector('form[data-form="fila"]'); var mid = form && form.marcaId ? form.marcaId.value : (d.item && d.item.marcaId);
   if (!mid) { toast("Escolha a marca antes de anexar. O arquivo vai para a pasta dela no Drive.", true); return; }
-  var nomeM = nomeMarca(mid); var prodF = form && form.produto ? form.produto.value : (d.item && d.item.produto);
+  var nomeM = nomeMarca(mid); var pecaF = form && form.querySelector('input[name^="peca_"]:checked'); var prodF = form && form.produto ? form.produto.value : pecaF ? pecaF.name.slice(5) : (d.item && d.item.produto);
   anexosDoDialogo(d, d.item); d.enviando = d.enviando || [];
   Array.prototype.forEach.call(files, function (file) {
     if (file.size > 500 * 1048576) { toast(file.name + " passa de 500 MB. Suba direto na pasta da marca no Drive.", true); return; }
@@ -1581,13 +1645,29 @@ function aoSubmeter(ev) {
   }
   if (tipo === "fila") {
     if (S.dialogo.enviando && S.dialogo.enviando.some(function (x) { return !x.erro; })) { toast("Espere os arquivos terminarem de subir.", true); return; }
+    if (!item.id) {
+      // material novo: uma peça da fila por produto marcado; duas ou mais nascem no mesmo pedido
+      var lp = lerPecasDoForm(form); if (!lp.pecas.length) return toast("Marque pelo menos uma peça.", true);
+      var pid = d.pedidoId || (lp.pecas.length > 1 ? uid("ped") : null); var anexosNovos = clone(S.dialogo.anexos || []);
+      var novas = lp.pecas.map(function (p, i) {
+        var n = { id: i === 0 ? (S.dialogo.anexoId || uid("fila")) : uid("fila"), marcaId: f.marcaId, produto: p, descricao: f.descricao, linkMaterial: f.linkMaterial, linkDestino: f.linkDestino, dataPedida: f.dataPedida || null, urgencia: f.urgencia, por: f.por, obs: f.obs, origem: f.origem || "outro", status: "aguardando", criadoEm: hojeISO(), checklist: {}, anexos: i === 0 ? anexosNovos : [] };
+        (CHECKLIST[p] || []).forEach(function (it) { n.checklist[it[0]] = !!(lp.chk[p] && lp.chk[p][it[0]]); });
+        if (n.linkDestino && n.checklist.link === false) n.checklist.link = true;
+        if (pid) n.pedidoId = pid; return n;
+      });
+      return novas.reduce(function (pr, n) { return pr.then(function () { return API.salvar("fila", n); }); }, Promise.resolve()).then(function () { toast(novas.length > 1 ? "Pedido na fila com " + novas.length + " peças." : d.pedidoId ? "Peça adicionada ao pedido." : "Material na fila."); S.dialogo = null; render(); }).catch(function (e) { toast("Não salvou: " + e.message, true); });
+    }
     var antes = item.anexos || [];
     item.anexos = clone(S.dialogo.anexos || item.anexos || []);
     antes.filter(function (a) { return !item.anexos.some(function (b) { return b.driveId === a.driveId; }); }).forEach(tirarDoDrive);
     item.id = item.id || S.dialogo.anexoId || uid("fila"); item.marcaId = f.marcaId; item.produto = f.produto; item.descricao = f.descricao; item.linkMaterial = f.linkMaterial; item.linkDestino = f.linkDestino; item.dataPedida = f.dataPedida || null; item.urgencia = f.urgencia; item.por = f.por; item.obs = f.obs; item.origem = f.origem || "outro"; item.status = item.status || "aguardando"; item.criadoEm = item.criadoEm || hojeISO();
     item.checklist = {}; (CHECKLIST[item.produto] || []).forEach(function (it) { item.checklist[it[0]] = !!form["chk_" + it[0]] && form["chk_" + it[0]].checked; });
     if (item.linkDestino && item.checklist.link === false && !form.chk_link.checked) item.checklist.link = true;
-    return salvar("fila", item, item.status === "aguardando" ? "Material na fila." : "Salvo.");
+    ["_pecas", "_chk", "pedidoSel"].forEach(function (k) { delete item[k]; });
+    var outroPedido = null;
+    if (f.pedidoSel === "") delete item.pedidoId;
+    else if (f.pedidoSel && f.pedidoSel.indexOf("item:") === 0) { var alvoP = byId(S.d.fila, f.pedidoSel.slice(5)); if (alvoP) { item.pedidoId = alvoP.pedidoId || uid("ped"); if (!alvoP.pedidoId) { outroPedido = clone(alvoP); outroPedido.pedidoId = item.pedidoId; } } }
+    return (outroPedido ? API.salvar("fila", outroPedido) : Promise.resolve()).then(function () { return salvar("fila", item, item.status === "aguardando" ? "Material na fila." : "Salvo."); });
   }
   if (tipo === "alocar") {
     var fi = clone(d.item); var ent = { id: uid("ent"), marcaId: fi.marcaId, autorizacaoId: f.autorizacaoId || null, produto: fi.produto, data: f.data, status: "agendado", titulo: fi.descricao, link: fi.linkDestino || "", rede: f.rede || null, obs: fi.obs || "", mes: mesChave(f.data), quantidade: fi.produto === "revista" ? 1 : null, metricas: {}, filaId: fi.id };
@@ -1672,6 +1752,9 @@ function aoClicar(ev) {
     case "tirar-link-entrega": { var it6 = lerFormParaItem(el.closest("form")); it6._linhas.splice(+el.getAttribute("data-i"), 1); S.dialogo.item = it6; return render(); }
     case "tirar-imagem": S.dialogo.item = S.dialogo.item || {}; S.dialogo.item = Object.assign(lerFormParaItem(el.closest("form")), { imagem: "" }); return render();
     case "novo-fila": S.dialogo = { tipo: "fila", item: null }; return render();
+    case "pedido-abrir": { S.pedidoFechado = S.pedidoFechado || {}; var pcs = pecasDoPedido(id); var atual = S.pedidoFechado[id] != null ? S.pedidoFechado[id] : pcs.length > 4; S.pedidoFechado[id] = !atual; return render(); }
+    case "pedido-add": { var pp = pecasDoPedido(id); var b0 = pp.filter(function (x) { return x.status === "aguardando"; })[0] || pp[0]; if (!b0) return; var tem = pp.map(function (x) { return x.produto; }); var livre = ["post", "email", "banner", "revista", "brand"].filter(function (x) { return tem.indexOf(x) < 0; })[0] || "post"; S.dialogo = { tipo: "fila", item: null, marcaId: b0.marcaId, pedidoId: id, produto: livre, base: { descricao: b0.descricao, linkMaterial: (pp.filter(function (x) { return x.linkMaterial; })[0] || {}).linkMaterial || "", linkDestino: b0.linkDestino, dataPedida: b0.dataPedida, urgencia: b0.urgencia, por: b0.por, origem: b0.origem } }; return render(); }
+    case "pedido-pedir": { var tq = textoPedirPedido(pecasDoPedido(id)); var okq = function () { toast("Texto copiado. Cole no WhatsApp ou no e-mail da marca."); }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(tq).then(okq, function () { S.dialogo = { tipo: "texto", titulo: "Pedir o que falta", texto: tq }; render(); }); else { S.dialogo = { tipo: "texto", titulo: "Pedir o que falta", texto: tq }; render(); } return; }
     case "editar-fila": S.dialogo = { tipo: "fila", item: clone(byId(S.d.fila, id)) }; return render();
     case "apagar-fila": return confirmar("Excluir da fila", "Tirar este material da fila? Os arquivos anexados também são apagados.", "Excluir", function () { var fa = byId(S.d.fila, id); ((fa && fa.anexos) || []).forEach(tirarDoDrive); apagar("fila", id, "Removido da fila."); });
     case "tirar-anexo": if (S.dialogo && S.dialogo.anexos) { S.dialogo.anexos.splice(+el.getAttribute("data-i"), 1); atualizarAnexosNaTela(); } return;
@@ -1763,6 +1846,7 @@ function aoMudar(ev) {
     case "entregaFormProduto": { var it3 = lerFormParaItem(el.closest("form")); S.dialogo.item = it3; break; }
     case "edFormMarca": { var it5 = lerFormParaItem(el.closest("form")); it5.brandId = ""; S.dialogo.item = it5; break; }
     case "filaProduto": { var it4 = lerFormParaItem(el.closest("form")); it4.checklist = {}; S.dialogo.item = it4; break; }
+    case "filaPecas": { var fmP = el.closest("form"); var lpP = lerPecasDoForm(fmP); var it7 = lerFormParaItem(fmP); Object.keys(it7).forEach(function (k) { if (/^(peca_|pchk_)/.test(k)) delete it7[k]; }); it7._pecas = lpP.pecas; it7._chk = lpP.chk; S.dialogo.item = it7; break; }
     case "filaDescricao": { var fm = el.closest("form"); if (fm.marcaId.value) return; var txt = val.toLowerCase(); var achou = S.d.marcas.filter(function (m) { var n = m.nome.toLowerCase().split(/[\/(]/)[0].trim(); return n.length >= 3 && txt.indexOf(n) >= 0; })[0]; if (achou) { fm.marcaId.value = achou.id; toast("Marca reconhecida: " + achou.nome); } return; }
   }
   render();
@@ -1871,7 +1955,7 @@ document.addEventListener("paste", function (ev) {
 var arrastandoFila = null, arrastandoEd = null;
 document.addEventListener("dragstart", function (ev) { var ce = ev.target.closest && ev.target.closest("[data-ed-card]"); if (ce) { arrastandoEd = ce.getAttribute("data-ed-card"); ev.dataTransfer.setData("text/plain", "ed:" + arrastandoEd); ev.dataTransfer.effectAllowed = "move"; ce.classList.add("arrastando"); return; }
   var c = ev.target.closest && ev.target.closest("[data-fila-id]"); if (c) { arrastandoFila = c.getAttribute("data-fila-id"); ev.dataTransfer.setData("text/plain", "fila:" + arrastandoFila); ev.dataTransfer.effectAllowed = "move"; c.classList.add("arrastando"); } });
-document.addEventListener("dragend", function () { arrastandoFila = null; arrastandoEd = null; document.querySelectorAll(".fila-card.arrastando, .prog-dia.alvo, .kb-card.arrastando, .kb-col.alvo").forEach(function (e) { e.classList.remove("arrastando"); e.classList.remove("alvo"); }); });
+document.addEventListener("dragend", function () { arrastandoFila = null; arrastandoEd = null; document.querySelectorAll(".fila-card.arrastando, .ped-linha.arrastando, .prog-dia.alvo, .kb-card.arrastando, .kb-col.alvo").forEach(function (e) { e.classList.remove("arrastando"); e.classList.remove("alvo"); }); });
 document.addEventListener("dragover", function (ev) {
   if (arrastandoEd) { var col = ev.target.closest && ev.target.closest(".kb-col"); document.querySelectorAll(".kb-col.alvo").forEach(function (e) { e.classList.remove("alvo"); }); if (col) { ev.preventDefault(); col.classList.add("alvo"); } return; }
   if (arrastandoFila) { var dia = ev.target.closest && ev.target.closest(".prog-dia"); document.querySelectorAll(".prog-dia.alvo").forEach(function (e) { e.classList.remove("alvo"); }); if (dia && !dia.classList.contains("passado")) { ev.preventDefault(); dia.classList.add("alvo"); } return; }

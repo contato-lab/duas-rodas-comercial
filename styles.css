@@ -508,3 +508,12 @@ html[data-tema="escuro"] .ano-cel.cheia.post{background:#1E3A8A;color:#BFDBFE}ht
 .cal-cab,.cal{grid-template-columns:repeat(7,minmax(0,1fr))}
 .cal-cab{gap:4px}
 .cal .dia{min-width:0}
+
+.ped-card{cursor:default}
+.ped-linhas{display:flex;flex-direction:column;border-top:1px solid var(--borda)}
+.ped-linha{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;padding:7px 4px;border-bottom:1px solid var(--borda);cursor:grab}
+.ped-linha:hover{background:var(--hover)}
+.ped-linha.feita{cursor:pointer;opacity:.75}
+.ped-linha.arrastando{opacity:.5}
+.ped-seta{width:14px;height:14px;vertical-align:-2px;transform:rotate(0deg)}
+.ped-seta.aberta{transform:rotate(-90deg)}
