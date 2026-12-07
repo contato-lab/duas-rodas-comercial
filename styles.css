@@ -517,3 +517,7 @@ html[data-tema="escuro"] .ano-cel.cheia.post{background:#1E3A8A;color:#BFDBFE}ht
 .ped-linha.arrastando{opacity:.5}
 .ped-seta{width:14px;height:14px;vertical-align:-2px;transform:rotate(0deg)}
 .ped-seta.aberta{transform:rotate(-90deg)}
+
+.material-box{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border:1px solid var(--borda);border-radius:var(--raio-p);background:var(--muted-bg)}
+.material-box .btn{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.link-botao{background:none;border:0;padding:0;font:inherit;color:var(--info);text-decoration:underline;cursor:pointer}

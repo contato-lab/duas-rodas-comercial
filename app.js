@@ -1340,6 +1340,20 @@ function fichaBrand(d) {
         (b.origem ? '<div class="small muted">Importado de: ' + esc(b.origem) + (b.roteiro || b.gravacao || b.edicao ? ". Texto da planilha: " + esc([b.roteiro && "roteiro: " + b.roteiro, b.gravacao && "gravação: " + b.gravacao, b.edicao && "edição: " + b.edicao, b.veiculado && "veiculado: " + b.veiculado].filter(Boolean).join(" · ")) : "") + "</div>" : "")) +
     "</div></div></div>" + peForm("Salvar", novo ? "" : 'data-acao="apagar-brand" data-id="' + attr(b.id) + '"') + "</form>";
 }
+// Entrega que nasceu da fila ("Dar data"): mostra o material que chegou (link do Drive, link parametrizado e anexos),
+// que fica guardado no item da fila, para quem vai publicar não precisar procurar
+function materialDaEntrega(e) {
+  var fi = (e.filaId && byId(S.d.fila, e.filaId)) || (e.id ? S.d.fila.filter(function (x) { return x.entregaId === e.id; })[0] : null); if (!fi) return "";
+  var grupo = fi.pedidoId ? pecasDoPedido(fi.pedidoId) : [fi];
+  var link = fi.linkMaterial || (grupo.filter(function (x) { return x.linkMaterial; })[0] || {}).linkMaterial || "";
+  var anexos = []; grupo.forEach(function (x) { (x.anexos || []).forEach(function (a) { if (!anexos.some(function (b) { return b.driveId && b.driveId === a.driveId; })) anexos.push(a); }); });
+  var pecas = [];
+  if (link) pecas.push('<a class="btn p" href="' + attr(link) + '" target="_blank" rel="noopener">' + icone("folder") + "Abrir o material</a>");
+  if (fi.linkDestino) pecas.push('<a class="btn p" href="' + attr(fi.linkDestino) + '" target="_blank" rel="noopener">' + icone("link") + "Link parametrizado</a>");
+  anexos.forEach(function (a) { pecas.push('<a class="btn p" href="' + attr(a.url) + '" target="_blank" rel="noopener">' + icone("paperclip") + esc(a.nome) + "</a>"); });
+  var rodape = "Veio da fila de materiais" + (fi.por ? ", lançado por " + esc(fi.por) : "") + (fi.criadoEm ? " em " + fmtData(fi.criadoEm) : "") + '. <button type="button" class="link-botao" data-acao="editar-fila" data-id="' + attr(fi.id) + '">Abrir o item da fila</button>';
+  return '<div class="campo"><label>Material que chegou</label><div class="material-box">' + (pecas.length ? pecas.join("") : '<span class="small muted">Este material foi lançado na fila sem link e sem arquivo.</span>') + '</div><span class="ajuda">' + rodape + "</span></div>";
+}
 function formEntrega(d) {
   var e = d.item || { marcaId: d.marcaId || "", autorizacaoId: d.autId || "", produto: d.produto || "post", data: d.data || hojeISO(), titulo: "", link: "", rede: "instagram_facebook", status: d.status || "publicado", metricas: {}, imagem: "" };
   var m = e.metricas || {};
@@ -1354,6 +1368,7 @@ function formEntrega(d) {
     '<div class="grid g2">' + campo("Marca", select("marcaId", opcoesMarcas("Escolha"), e.marcaId, 'required data-filtro="entregaFormMarca"')) + campo("Autorização", select("autorizacaoId", auts, e.autorizacaoId)) + "</div>" +
     '<div class="grid g3">' + campo("Produto", select("produto", ORDEM_PRODUTOS.map(function (p) { return [p, PRODUTOS[p].nome]; }), e.produto, 'data-filtro="entregaFormProduto"')) + campo("Data", input("data", e.data, "date", "required")) + campo("Situação", select("status", [["publicado", "Publicado"], ["agendado", "Programado"]], e.status)) + "</div>" +
     campo("Título ou descrição", input("titulo", e.titulo, "text", 'placeholder="Ex.: AGV e Dainese com nova distribuição no Brasil"')) +
+    materialDaEntrega(e) +
     camposLinks(e) + metricas +
     campo("Print para o relatório", '<div class="colar-print' + (e.imagem ? " com-imagem" : "") + '">' + (e.imagem ? '<img src="' + attr(e.imagem) + '" alt="">' : '<span class="muted">' + icone("upload", "ic") + ' Tire o print e cole aqui com <b>Cmd + V</b> (ou arraste a imagem)</span>') + '<div class="row"><label class="btn p">' + icone("upload") + (e.imagem ? "Trocar" : "Escolher arquivo") + '<input type="file" accept="image/*" class="sr-only" data-acao-arquivo="imagem-entrega"></label>' + (e.imagem ? botao("Tirar", "p fantasma", 'data-acao="tirar-imagem"') : "") + '</div></div><input type="hidden" name="imagem" value="' + attr(e.imagem || "") + '">', "Print do post, dos Insights ou da página. Fica guardado com a entrega e entra na tela do relatório.") + ((e.produto === "post" || e.produto === "brand") && e.imagem ? '<div class="row mt1">' + botao("Ler números do print", "p", 'data-acao="ia-print"', "sparkles") + '<span class="small muted">Cole o print da tela de estatísticas (Insights) e o Claude preenche os números.</span></div>' : "") +
     campo("Observações", textarea("obs", e.obs)) +
@@ -1670,7 +1685,7 @@ function aoSubmeter(ev) {
     return (outroPedido ? API.salvar("fila", outroPedido) : Promise.resolve()).then(function () { return salvar("fila", item, item.status === "aguardando" ? "Material na fila." : "Salvo."); });
   }
   if (tipo === "alocar") {
-    var fi = clone(d.item); var ent = { id: uid("ent"), marcaId: fi.marcaId, autorizacaoId: f.autorizacaoId || null, produto: fi.produto, data: f.data, status: "agendado", titulo: fi.descricao, link: fi.linkDestino || "", rede: f.rede || null, obs: fi.obs || "", mes: mesChave(f.data), quantidade: fi.produto === "revista" ? 1 : null, metricas: {}, filaId: fi.id };
+    var fi = clone(d.item); var ent = { id: uid("ent"), marcaId: fi.marcaId, autorizacaoId: f.autorizacaoId || null, produto: fi.produto, data: f.data, status: "agendado", titulo: fi.descricao, link: fi.produto === "post" ? "" : (fi.linkDestino || ""), rede: f.rede || null, obs: fi.obs || "", mes: mesChave(f.data), quantidade: fi.produto === "revista" ? 1 : null, metricas: {}, filaId: fi.id };
     fi.status = "alocado"; fi.dataAlocada = f.data; fi.entregaId = ent.id;
     return API.salvar("entregas", ent).then(function () { return API.salvar("fila", fi); }).then(function () { toast("Programado para " + fmtDataExtensa(f.data) + "."); S.dialogo = null; render(); });
   }
